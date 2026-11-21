@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>URL to QR Code</title>
+<style>
+:root{--bg:#f4f5f9;--card:#fff;--text:#1b1d2a;--muted:#6b7086;--border:#dfe2ec;--accent:#4f46e5;--accent-text:#fff;--err:#c0392b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13141c;--card:#1d1f2b;--text:#eceef6;--muted:#9aa0b8;--border:#2f3244;--accent:#818cf8;--accent-text:#13141c;--err:#ff7b6b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#13141c;--card:#1d1f2b;--text:#eceef6;--muted:#9aa0b8;--border:#2f3244;--accent:#818cf8;--accent-text:#13141c;--err:#ff7b6b;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:440px;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:28px 24px;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+h1{margin:0 0 4px;font-size:1.5rem}
+p.sub{margin:0 0 20px;color:var(--muted);font-size:.95rem}
+label{display:block;font-size:.85rem;font-weight:600;margin-bottom:6px}
+input,select{width:100%;padding:12px 14px;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:10px;outline:none}
+input:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.row{display:flex;gap:10px;margin-top:14px}
+.row>div{flex:1}
+button{width:100%;margin-top:16px;padding:13px;font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--accent);color:var(--accent-text);cursor:pointer}
+button:hover{filter:brightness(1.08)}
+button.secondary{background:transparent;color:var(--accent);border:1.5px solid var(--accent)}
+button[hidden]{display:none}
+.err{color:var(--err);font-size:.85rem;margin:8px 0 0;min-height:1.2em}
+#out{display:none;text-align:center;margin-top:18px}
+#out.show{display:block}
+#out img{width:100%;max-width:260px;aspect-ratio:1;border:1px solid var(--border);border-radius:12px;background:#fff;image-rendering:pixelated}
+.hint{color:var(--muted);font-size:.8rem;margin:10px 0 0}
+#qrtmp{position:absolute;left:-9999px;top:0}
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>URL to QR Code</h1>
+  <p class="sub">Paste a link, generate a QR code, and download it as a PNG.</p>
+
+  <label for="url">Website URL</label>
+  <input id="url" type="text" inputmode="url" placeholder="https://example.com" autocomplete="off" autofocus>
+
+  <div class="row">
+    <div>
+      <label for="size">Size</label>
+      <select id="size">
+        <option value="256">256 px</option>
+        <option value="512" selected>512 px</option>
+        <option value="1024">1024 px</option>
+      </select>
+    </div>
+    <div>
+      <label for="level">Error correction</label>
+      <select id="level">
+        <option value="L">Low</option>
+        <option value="M" selected>Medium</option>
+        <option value="Q">Quartile</option>
+        <option value="H">High</option>
+      </select>
+    </div>
+  </div>
+
+  <p class="err" id="err" role="alert"></p>
+  <button id="gen" type="button">Generate QR Code</button>
+
+  <section id="out">
+    <img id="preview" alt="Generated QR code">
+    <button id="dl" class="secondary" type="button">Download PNG</button>
+    <p class="hint" id="hint"></p>
+  </section>
+</main>
+<div id="qrtmp"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var urlEl=$("url"), errEl=$("err"), out=$("out"), preview=$("preview"), dlBtn=$("dl"), hint=$("hint");
+  var currentCanvas=null, currentName="qrcode.png";
+
+  function normalize(v){
+    v=v.trim();
+    if(!v) return null;
+    if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(v)) v="https://"+v;
+    try{
+      var u=new URL(v);
+      if(!/^https?:$/.test(u.protocol) || u.hostname.indexOf(".")<0) return null;
+      return u.href;
+    }catch(e){ return null; }
+  }
+
+  function generate(){
+    errEl.textContent="";
+    var href=normalize(urlEl.value);
+    if(!href){ errEl.textContent="Please enter a valid URL, like https://example.com"; out.classList.remove("show"); return; }
+    if(typeof QRCode==="undefined"){ errEl.textContent="QR library failed to load. Please reload the page."; return; }
+
+    var size=parseInt($("size").value,10);
+    var level=QRCode.CorrectLevel[$("level").value];
+    var tmp=$("qrtmp"); tmp.innerHTML="";
+    try{
+      new QRCode(tmp,{text:href,width:size,height:size,correctLevel:level,colorDark:"#000000",colorLight:"#ffffff"});
+    }catch(e){ errEl.textContent="That URL is too long to fit in a QR code."; return; }
+
+    var src=tmp.querySelector("canvas");
+    // Add a white quiet zone around the code so it scans reliably
+    var pad=Math.round(size*0.06), total=size+pad*2;
+    var c=document.createElement("canvas"); c.width=c.height=total;
+    var ctx=c.getContext("2d");
+    ctx.fillStyle="#fff"; ctx.fillRect(0,0,total,total);
+    ctx.drawImage(src,pad,pad);
+    currentCanvas=c;
+
+    var host=new URL(href).hostname.replace(/^www\./,"").replace(/[^a-z0-9.-]/gi,"_");
+    currentName="qr-"+host+".png";
+    preview.src=c.toDataURL("image/png");
+    out.classList.add("show");
+    hint.textContent = "Encodes: "+href;
+  }
+
+  function download(){
+    if(!currentCanvas) return;
+    currentCanvas.toBlob(function(blob){
+      if(!blob){ errEl.textContent="Could not create the PNG."; return; }
+      var url=URL.createObjectURL(blob);
+      var a=document.createElement("a");
+      a.href=url; a.download=currentName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); },1000);
+    },"image/png");
+  }
+
+  $("gen").addEventListener("click",generate);
+  dlBtn.addEventListener("click",download);
+  urlEl.addEventListener("keydown",function(e){ if(e.key==="Enter") generate(); });
+})();
+</script>
+</body>
+</html>
